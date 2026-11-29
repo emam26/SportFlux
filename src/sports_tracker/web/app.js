@@ -914,7 +914,7 @@ function formatAverage(value) {
 function renderInsightSummary(summary) {
   setText(
     ui.insightsSource,
-    `Local fixture data / Last updated: ${formatDate(summary.latest_successful_sync_at_utc, "Not recorded")}`,
+    `Last updated: ${formatDate(summary.latest_successful_sync_at_utc, "Not recorded")}`,
   );
   setText(ui.insightGoals, formatCount(summary.full_time_goals));
   setText(
@@ -1201,7 +1201,7 @@ function renderInsightSummaryUnavailable(error) {
     ui.insightMostGoals,
     ui.insightFewestConceded,
   ].forEach((node) => setText(node, "—"));
-  setText(ui.insightsSource, "Fixture data unavailable / Last updated: unavailable");
+  setText(ui.insightsSource, "Last updated: unavailable");
   ui.insightResultBars.replaceChildren();
   renderListState(
     ui.insightHighestScoring,
@@ -1591,7 +1591,8 @@ async function loadAdvancedInsights(parameters, requestId) {
 
 async function loadInsights() {
   const requestId = ++state.insightsRequestId;
-  setStatus(ui.insightsStatus, "Loading analytical summaries...", "loading");
+  ui.insightsStatus.hidden = true;
+  setStatus(ui.insightsStatus, "", "loading");
   ui.insightAdvanced.replaceChildren(element("p", { className: "metadata", text: "Loading advanced analytical views…" }));
   const parameters = { competition_season_id: selectedCompetitionId() };
   const results = await Promise.allSettled([
@@ -1631,12 +1632,13 @@ async function loadInsights() {
       failures.length === results.length
         ? describeRequestFailure("Insights", failures[0].reason)
         : "Some Insights data could not be loaded. Refresh the dashboard and try again.";
+    ui.insightsStatus.hidden = false;
     setStatus(ui.insightsStatus, message, "error");
     showAppAlert(message);
     renderListState(ui.insightAdvanced, "Advanced insights unavailable", "Required analytical summaries are unavailable.", "error");
     return;
   }
-  setStatus(ui.insightsStatus, "Insights updated from validated completed results.", "ok");
+  setStatus(ui.insightsStatus, "", "ok");
   await loadAdvancedInsights(parameters, requestId);
 }
 

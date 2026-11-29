@@ -45,3 +45,58 @@ test("new UI target exists in the real markup and is populated by the existing i
  assert.match(source,/await loadAdvancedInsights\(parameters, requestId\)/);
  assert.match(html,/src="\/assets\/app\.js\?v=[A-Za-z0-9._-]+"/);assert.match(html,/href="\/assets\/styles\.css\?v=[A-Za-z0-9._-]+"/);
 });
+
+test("scheduled freshness checks refresh standard and advanced Insights from each new publication",async()=>{
+ const publishedAt="2026-11-29T17:07:00Z";
+ const newMatches=matches.map(m=>m.match_id===1?{...m,home_score:3}:m);
+ const newTeams=teams.map(t=>t.provider_team_id===11?{...t,goals_for:3}:t.provider_team_id===12?{...t,goals_against:3}:t);
+ const newSummary={...summary,full_time_goals:4,latest_successful_sync_at_utc:publishedAt};
+ const next={revision:"new",synchronizedAt:publishedAt,competitions:[{competition_season_id:1}],scope:{matches:newMatches,changes,summary:{detected_changes:changes.length},insights:{summary:newSummary,teams:newTeams,matchdays:[]}},matchDetails:details};
+ const displayed=[],advanced=[],timestamps=[],polls=[];
+ const nothing=()=>{};
+ const env={
+  pagesDataUrl:"./data/dashboard.json",publishedData:{revision:"old"},
+  state:{freshnessRevision:"old",freshnessInitialized:true,freshnessPollTimer:null,insightsRequestId:0},
+  FRESHNESS_POLL_INTERVAL_MS:60000,FRESHNESS_MAX_RETRY_DELAY_MS:300000,
+  document:{hidden:false},window:{setTimeout:(_fn,delay)=>{polls.push(delay);return polls.length;}},clearTimeout:nothing,
+  fetchPublishedData:async()=>next,selectedCompetitionId:()=>1,apiPath:path=>path,
+  request:async path=>{
+   if(path==="/api/freshness")return {revision:env.publishedData.revision,latest_successful_sync_at_utc:env.publishedData.synchronizedAt};
+   const insight=path.split("/").pop();
+   if(!Object.hasOwn(env.publishedData.scope.insights,insight))throw new Error("Unexpected request");
+   return env.publishedData.scope.insights[insight];
+  },
+  ui:{insightsStatus:{hidden:false},insightAdvanced:{replaceChildren:nothing}},
+  element:nothing,setStatus:(node,message)=>{node.textContent=message;},
+  clearAppAlert:nothing,showAppAlert:message=>{throw new Error(message);},
+  loadCompetitions:async()=>true,loadMatchdays:nothing,loadServiceStatus:nothing,
+  loadOverview:nothing,loadUpcomingFixtures:nothing,loadFixtures:nothing,loadChanges:nothing,
+  updateLastUpdatedTimestamp:timestamp=>timestamps.push(timestamp),renderFreshnessCheck:nothing,
+  renderInsightSummary:value=>displayed.push(value),renderInsightResultBars:nothing,
+  renderInsightGoalTrend:nothing,renderInsightTeams:nothing,renderAdvancedInsights:value=>advanced.push(value),
+  renderListState:(_node,title)=>{throw new Error(title);}
+ };
+ const ctx=vm.createContext(env);
+ function block(start,end){
+  const a=source.indexOf(start),b=source.indexOf(end,a);
+  assert.ok(a>=0&&b>a,"Refresh implementation anchors missing");
+  return source.slice(a,b);
+ }
+ vm.runInContext(calculations+block("async function loadAdvancedInsights(","function fixtureKickoffText(")+block("async function refreshDashboard(","function clearFilters("),ctx);
+ await ctx.loadFreshness();
+ assert.equal(displayed.length,1);assert.equal(displayed[0].full_time_goals,4);
+ assert.equal(displayed[0].latest_successful_sync_at_utc,publishedAt);
+ assert.equal(advanced.length,1);assert.equal(advanced[0].totalGoals,4);
+ assert.equal(timestamps[0],publishedAt);assert.equal(env.state.freshnessRevision,"new");
+ assert.equal(env.ui.insightsStatus.hidden,true);assert.equal(env.ui.insightsStatus.textContent,"");
+ assert.equal(polls[0],60000);
+ await ctx.loadFreshness();
+ assert.equal(displayed.length,1);assert.equal(advanced.length,1);
+});
+test("Insights header contains only the last-update label on success",()=>{
+ const html=fs.readFileSync("src/sports_tracker/web/index.html","utf8");
+ assert.match(html,/id="insights-source"[^>]*>Last updated: waiting</);
+ assert.match(html,/id="insights-status"[^>]* hidden>/);
+ assert.doesNotMatch(source,/Insights updated from validated completed results|Local fixture data \/ Last updated/);
+ assert.match(source,/Last updated: \$\{formatDate\(summary\.latest_successful_sync_at_utc/);
+});
