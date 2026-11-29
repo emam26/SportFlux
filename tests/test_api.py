@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
@@ -492,8 +493,6 @@ def test_dashboard_shell_assets_and_data_contracts_are_served() -> None:
     client = _test_client(create_app(repository, _settings()))
 
     dashboard_response = client.get("/")
-    script_response = client.get("/assets/app.js")
-    stylesheet_response = client.get("/assets/styles.css")
     summary_response = client.get("/api/dashboard-summary?competition_season_id=1")
     freshness_response = client.get("/api/freshness?competition_season_id=1")
     changes_response = client.get("/api/match-changes?competition_season_id=1&limit=20")
@@ -515,8 +514,16 @@ def test_dashboard_shell_assets_and_data_contracts_are_served() -> None:
     assert 'id="operations"' not in dashboard_response.text
     assert 'id="last-updated"' in dashboard_response.text
     assert "Last updated" in dashboard_response.text
-    assert "/assets/styles.css?v=20261127-pitch" in dashboard_response.text
-    assert "/assets/app.js?v=20261127-pages" in dashboard_response.text
+    stylesheet_asset = re.search(
+        r'href="(/assets/styles\.css\?v=[A-Za-z0-9._-]+)"', dashboard_response.text
+    )
+    script_asset = re.search(
+        r'src="(/assets/app\.js\?v=[A-Za-z0-9._-]+)"', dashboard_response.text
+    )
+    assert stylesheet_asset is not None
+    assert script_asset is not None
+    stylesheet_response = client.get(stylesheet_asset.group(1))
+    script_response = client.get(script_asset.group(1))
     nav_start = dashboard_response.text.index('<nav class="section-nav"')
     nav_end = dashboard_response.text.index("</nav>", nav_start)
     nav_markup = dashboard_response.text[nav_start:nav_end]

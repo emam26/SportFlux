@@ -43,5 +43,5 @@ test("new UI target exists in the real markup and is populated by the existing i
  const html=fs.readFileSync("src/sports_tracker/web/index.html","utf8");
  assert.match(html,/id="insight-advanced"/);assert.match(source,/insightAdvanced: document\.querySelector\("#insight-advanced"\)/);
  assert.match(source,/await loadAdvancedInsights\(parameters, requestId\)/);
- assert.match(html,/app\.js\?v=20261129-insights/);assert.match(html,/styles\.css\?v=20261129-insights/);
+ assert.match(html,/src="\/assets\/app\.js\?v=[A-Za-z0-9._-]+"/);assert.match(html,/href="\/assets\/styles\.css\?v=[A-Za-z0-9._-]+"/);
 });
