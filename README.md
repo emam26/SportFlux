@@ -1,4 +1,4 @@
-# Sports Fixtures & Change Tracker
+# SportFlux
 
 **An auditable football fixture tracker with historical change detection, match analytics, and a public web dashboard.**
 
@@ -14,7 +14,7 @@
 
 ## Overview
 
-Sports Fixtures & Change Tracker collects football fixture data from OpenLigaDB, validates it before import, and preserves what changed between observations. It is built around a simple question: **not just what does a fixture say now, but what did the source report previously, and how did it change?**
+SportFlux collects football fixture data from OpenLigaDB, validates it before import, and preserves what changed between observations. It is built around a simple question: **not just what does a fixture say now, but what did the source report previously, and how did it change?**
 
 > [!TIP]
 > **I learned to validate football data, preserve source history, and trace fixture changes over time.**

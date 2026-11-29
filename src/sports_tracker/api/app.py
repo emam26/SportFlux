@@ -136,7 +136,7 @@ def create_app(
 
     app = FastAPI(
         lifespan=lifespan,
-        title="Sports Fixtures & Change Tracker",
+        title="SportFlux",
         version="0.1.0",
         docs_url=None if public_readonly else "/docs",
         redoc_url=None,

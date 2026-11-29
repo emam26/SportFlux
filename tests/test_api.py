@@ -498,6 +498,8 @@ def test_dashboard_shell_assets_and_data_contracts_are_served() -> None:
     changes_response = client.get("/api/match-changes?competition_season_id=1&limit=20")
 
     assert dashboard_response.status_code == 200
+    assert "<title>SportFlux</title>" in dashboard_response.text
+    assert "<h1>SportFlux</h1>" in dashboard_response.text
     assert "Overview" in dashboard_response.text
     assert "Insights" in dashboard_response.text
     assert 'href="#insights"' in dashboard_response.text

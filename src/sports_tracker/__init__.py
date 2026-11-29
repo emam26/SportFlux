@@ -1,4 +1,4 @@
-"""Foundation package for the Sports Fixtures & Change Tracker."""
+"""Foundation package for SportFlux."""
 
 from .config import (
     ConfigurationError,

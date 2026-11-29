@@ -2,7 +2,7 @@
 
 ## Project and reading order
 
-This repository is the Sports Fixtures & Change Tracker: Python, Microsoft SQL Server, FastAPI, and a plain HTML/CSS/JavaScript interface using real OpenLigaDB data.
+This repository is SportFlux: Python, Microsoft SQL Server, FastAPI, and a plain HTML/CSS/JavaScript interface using real OpenLigaDB data.
 
 At the start of a session, read this file, docs/PROJECT_STATE.md, and docs/BUILD_PLAN.md. Consult docs/MANUAL_RUNBOOK.md before proposing operational steps and docs/ARCHITECTURE.md when changing the design. Inventory the existing checkout before assuming what is implemented.
 
