@@ -517,9 +517,7 @@ def test_dashboard_shell_assets_and_data_contracts_are_served() -> None:
     stylesheet_asset = re.search(
         r'href="(/assets/styles\.css\?v=[A-Za-z0-9._-]+)"', dashboard_response.text
     )
-    script_asset = re.search(
-        r'src="(/assets/app\.js\?v=[A-Za-z0-9._-]+)"', dashboard_response.text
-    )
+    script_asset = re.search(r'src="(/assets/app\.js\?v=[A-Za-z0-9._-]+)"', dashboard_response.text)
     assert stylesheet_asset is not None
     assert script_asset is not None
     stylesheet_response = client.get(stylesheet_asset.group(1))
