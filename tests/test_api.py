@@ -499,7 +499,11 @@ def test_dashboard_shell_assets_and_data_contracts_are_served() -> None:
 
     assert dashboard_response.status_code == 200
     assert "<title>SportFlux</title>" in dashboard_response.text
-    assert "<h1>SportFlux</h1>" in dashboard_response.text
+    assert "<h1>Football Analytics &amp; Fixture Intelligence</h1>" in dashboard_response.text
+    assert (
+        "Automated fixture tracking, historical change detection and advanced sports analytics."
+        in dashboard_response.text
+    )
     assert "Overview" in dashboard_response.text
     assert "Insights" in dashboard_response.text
     assert 'href="#insights"' in dashboard_response.text

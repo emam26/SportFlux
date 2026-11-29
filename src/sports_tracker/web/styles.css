@@ -120,6 +120,14 @@ textarea:focus-visible {
   max-width: 780px;
 }
 
+.site-header .header-description {
+  max-width: 62ch;
+  margin: 1rem 0 0;
+  color: #e5efe8;
+  font-size: clamp(0.95rem, 1.5vw, 1.1rem);
+  line-height: 1.55;
+}
+
 .site-header .eyebrow {
   margin: 0 0 0.72rem;
   color: #d6f77a;
