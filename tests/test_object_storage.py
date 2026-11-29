@@ -220,13 +220,14 @@ def test_object_storage_loader_requires_all_credentials_and_redacts_them() -> No
         load_object_storage_settings(environ=incomplete)
 
 
-def test_synchronization_workflow_is_explicitly_gated() -> None:
+def test_synchronization_workflow_respects_manual_activation_and_scheduled_pause() -> None:
     workflow = (Path(__file__).parents[1] / ".github" / "workflows" / "synchronize.yml").read_text(
         encoding="utf-8"
     )
 
-    assert "inputs.activate" in workflow
-    assert "vars.ENABLE_SYNC == 'true'" in workflow
+    assert "github.event_name == 'workflow_dispatch' && inputs.activate == true" in workflow
+    assert "github.event_name == 'schedule' && vars.PAUSE_SYNC != 'true'" in workflow
+    assert "vars.ENABLE_SYNC" not in workflow
     assert "RAW_SNAPSHOT_STORAGE: postgresql" in workflow
     assert "OBJECT_STORAGE_" not in workflow
     assert "secrets.POSTGRES_SYNC_DATABASE_URL" in workflow
