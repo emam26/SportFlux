@@ -30,6 +30,7 @@ const ui = {
   insightTeamBody: document.querySelector("#insight-team-body"),
   insightTeamDetail: document.querySelector("#insight-team-detail"),
   insightHighestScoring: document.querySelector("#insight-highest-scoring"),
+  insightAdvanced: document.querySelector("#insight-advanced"),
   filters: document.querySelector("#filters"),
   competitionSelect: document.querySelector("#competition"),
   matchdaySelect: document.querySelector("#matchday"),
@@ -1239,9 +1240,359 @@ function renderInsightTeamsUnavailable(error) {
   ui.insightTeamBody.append(row);
 }
 
+// BEGIN ADVANCED INSIGHTS CALCULATIONS
+// Keep scoreline metrics separate from event records and historical observations.
+function advancedValidFinal(match) {
+  return match.is_finished === true && Number.isInteger(match.home_score)
+    && match.home_score >= 0 && Number.isInteger(match.away_score) && match.away_score >= 0;
+}
+
+function buildAdvancedInsights(matches, teams, changes, matchDetails, summary) {
+  if (!Array.isArray(matches) || new Set(matches.map(m => m.match_id)).size !== matches.length) {
+    throw new Error("Duplicate or invalid fixture records.");
+  }
+  const completed = matches.filter(advancedValidFinal);
+  const totalGoals = completed.reduce((sum, m) => sum + m.home_score + m.away_score, 0);
+  if (matches.length !== summary.fixtures_total
+    || completed.length !== summary.completed_matches_with_valid_final_score
+    || totalGoals !== summary.full_time_goals) {
+    throw new Error("Advanced fixture metrics do not reconcile with the analytical summary.");
+  }
+  const ratio = (n, d) => d > 0 ? n / d : null;
+  const teamRates = teams.filter(t => t.played > 0).map(t => ({
+    name: t.team_name,
+    id: t.provider_team_id,
+    played: t.played,
+    points: t.points,
+    scored: ratio(t.goals_for, t.played),
+    conceded: ratio(t.goals_against, t.played),
+    home: ratio(t.home.points, t.home.played),
+    away: ratio(t.away.points, t.away.played),
+    homePlayed: t.home.played,
+    awayPlayed: t.away.played,
+  })).sort((a,b) => b.points - a.points || a.name.localeCompare(b.name));
+
+  const scoreCounts = Array(8).fill(0);
+  let bothScored = 0, goalless = 0, threePlus = 0;
+  const matchdays = new Map();
+  const form = new Map();
+  for (const match of matches) {
+    const md = match.matchday_number;
+    if (Number.isInteger(md) && md > 0 && !matchdays.has(md)) {
+      matchdays.set(md, { day: md, fixtures: 0, valid: 0, home: 0, draw: 0, away: 0 });
+    }
+    const day = matchdays.get(md);
+    const valid = advancedValidFinal(match);
+    if (day) day.fixtures += 1;
+    const outcome = valid
+      ? match.home_score > match.away_score ? "W" : match.home_score < match.away_score ? "L" : "D"
+      : match.is_finished ? "?" : "—";
+    if (day) {
+      if (valid) {
+        day.valid += 1;
+        day[outcome === "W" ? "home" : outcome === "L" ? "away" : "draw"] += 1;
+      }
+      for (const [name, result] of [[match.home_team, outcome], [match.away_team, outcome === "W" ? "L" : outcome === "L" ? "W" : outcome]]) {
+        if (!form.has(name)) form.set(name, new Map());
+        const team = form.get(name);
+        if (!team.has(md)) team.set(md, []);
+        team.get(md).push(result);
+      }
+    }
+    if (!valid) continue;
+    const goals = match.home_score + match.away_score;
+    scoreCounts[Math.min(goals, 7)] += 1;
+    if (match.home_score > 0 && match.away_score > 0) bothScored += 1;
+    if (goals === 0) goalless += 1;
+    if (goals >= 3) threePlus += 1;
+  }
+  const days = [...matchdays.values()].sort((a,b) => a.day - b.day);
+  const teamForm = [...form].sort(([a], [b]) => a.localeCompare(b)).map(([name, entries]) => ({
+    name, results: days.map(d => entries.get(d.day) || []),
+  }));
+  const byDate = new Map(), byField = new Map();
+  let unknownChangeDate = 0;
+  const matchIds = new Set(matches.map(m => m.match_id));
+  const seenChanges = new Set();
+  if (changes !== null) {
+    for (const c of changes) {
+      if (seenChanges.has(c.match_change_id) || !matchIds.has(c.match_id)) {
+        throw new Error("Change history includes duplicate or out-of-scope records.");
+      }
+      seenChanges.add(c.match_change_id);
+      const timestamp = Date.parse(c.observed_at_utc);
+      if (Number.isFinite(timestamp)) {
+        const date = new Date(timestamp).toISOString().slice(0, 10);
+        byDate.set(date, (byDate.get(date) || 0) + 1);
+      } else unknownChangeDate += 1;
+      const scope = String(c.field_name || "Unknown field").split(/[.[]/)[0] || "Unknown field";
+      byField.set(scope, (byField.get(scope) || 0) + 1);
+    }
+  }
+
+  let goalTiming = null;
+  if (matchDetails !== null) {
+    const buckets = Array(7).fill(0);
+    let unknown = 0, total = 0, detailsFound = 0;
+    for (const match of completed) {
+      const detail = matchDetails[String(match.match_id)];
+      if (!detail || !Array.isArray(detail.goals)) continue;
+      detailsFound += 1;
+      for (const goal of detail.goals) {
+        total += 1;
+        const minute = goal.minute;
+        if (!Number.isInteger(minute) || minute < 0) { unknown += 1; continue; }
+        const bucket = minute > 90 ? 6 : Math.max(0, Math.ceil(minute / 15) - 1);
+        buckets[bucket] += 1;
+      }
+    }
+    goalTiming = { buckets, unknown, total, detailsFound, matches: completed.length };
+  }
+
+  return {
+    completed: completed.length, totalGoals, teamRates, scoreCounts, bothScored, goalless, threePlus,
+    days, teamForm, changeCount: changes === null ? null : changes.length, unknownChangeDate,
+    changeDates: [...byDate].sort(([a], [b]) => a.localeCompare(b)),
+    changeFields: [...byField].sort((a,b) => b[1] - a[1] || a[0].localeCompare(b[0])),
+    goalTiming,
+  };
+}
+// END ADVANCED INSIGHTS CALCULATIONS
+
+
+function advancedPanel(title, description) {
+  const p = element("article", { className: "insight-panel advanced-panel" });
+  p.append(element("h3", { text: title }), element("p", { className: "metadata advanced-description", text: description }));
+  return p;
+}
+
+function advancedTable(title, headers, records) {
+  const details = element("details", { className: "advanced-details" });
+  const wrap = element("div", { className: "insight-table-wrap" });
+  const table = element("table", { className: "advanced-table" });
+  const head = element("thead"), row = element("tr"), body = element("tbody");
+  headers.forEach(h => row.append(element("th", { text: h, attributes: { scope: "col" } })));
+  head.append(row);
+  for (const cells of records) {
+    const tr = element("tr");
+    cells.forEach((value, i) => {
+      const td = element(i === 0 ? "th" : "td", { attributes: i === 0 ? {scope:"row"} : {} });
+      if (value instanceof Node) td.append(value);
+      else td.textContent = value;
+      tr.append(td);
+    });
+    body.append(tr);
+  }
+  table.append(head, body); wrap.append(table);
+  details.append(element("summary", { text: title }), wrap);
+  return details;
+}
+
+function advancedSvg(tag, attributes = {}, text = null) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
+  if (text !== null) node.textContent = text;
+  return node;
+}
+
+function advancedChart(title, width, height) {
+  const svg = advancedSvg("svg", { viewBox: "0 0 " + width + " " + height, class: "advanced-svg", role: "img", "aria-label": title });
+  svg.append(advancedSvg("title", {}, title));
+  return svg;
+}
+
+function advancedEmpty(p, message) {
+  p.append(element("p", { className: "advanced-empty metadata", text: message }));
+  return p;
+}
+
+function advancedLegend(items) {
+  const legend = element("div", { className: "advanced-legend" });
+  for (const [text, color] of items) {
+    const entry = element("span"), marker = element("i");
+    marker.style.backgroundColor = color; marker.setAttribute("aria-hidden", "true");
+    entry.append(marker, document.createTextNode(text)); legend.append(entry);
+  }
+  return legend;
+}
+
+function renderAdvancedScatter(a) {
+  const p = advancedPanel("Attack vs defence", "Goals scored and conceded per valid completed match. Lower conceded and higher scored is better; each point represents a team.");
+  if (!a.teamRates.length) return advancedEmpty(p, "No teams have valid final scores yet.");
+  const w = 580, h = 330, left = 49, right = 20, top = 18, bottom = 47;
+  const max = Math.max(1, Math.ceil(Math.max(...a.teamRates.flatMap(t => [t.scored, t.conceded]))));
+  const x = v => left + v / max * (w - left - right);
+  const y = v => h - bottom - v / max * (h - top - bottom);
+  const svg = advancedChart("Attack versus defence scatter plot. Exact values in the data table.", w, h);
+  for (let i = 0; i <= 4; i++) {
+    const v = max * i / 4;
+    svg.append(advancedSvg("line",{x1:x(v),y1:top,x2:x(v),y2:h-bottom,class:"advanced-gridline"}),
+      advancedSvg("line",{x1:left,y1:y(v),x2:w-right,y2:y(v),class:"advanced-gridline"}),
+      advancedSvg("text",{x:x(v),y:h-bottom+17,"text-anchor":"middle",class:"advanced-axis"},v.toFixed(1)),
+      advancedSvg("text",{x:left-8,y:y(v)+4,"text-anchor":"end",class:"advanced-axis"},v.toFixed(1)));
+  }
+  svg.append(advancedSvg("line",{x1:x(0),y1:y(0),x2:x(max),y2:y(max),class:"advanced-benchmark"}),
+    advancedSvg("text",{x:(left+w-right)/2,y:h-6,"text-anchor":"middle",class:"advanced-axis-label"},"Goals conceded / match"),
+    advancedSvg("text",{x:13,y:h/2,transform:"rotate(-90 13 "+h/2+")","text-anchor":"middle",class:"advanced-axis-label"},"Goals scored / match"));
+  for (const team of a.teamRates) {
+    const desc = team.name + ": " + team.scored.toFixed(2) + " scored, " + team.conceded.toFixed(2) + " conceded per match; " + team.played + " matches.";
+    const dot = advancedSvg("circle",{cx:x(team.conceded),cy:y(team.scored),r:5.2,fill:team.played<3?"white":"#12664e",stroke:"#12664e","stroke-width":1.7,tabindex:0,class:"advanced-point","aria-label":desc});
+    dot.append(advancedSvg("title",{},desc)); svg.append(dot);
+  }
+  p.append(svg, element("p",{className:"metadata",text:"Dashed line: equal scoring and conceding rates. Hollow markers: fewer than three matches."}),
+    advancedTable("View all team rates",["Team","Played","GF / match","GA / match"],a.teamRates.map(t=>[t.name,t.played,t.scored.toFixed(2),t.conceded.toFixed(2)])));
+  return p;
+}
+
+function renderAdvancedHomeAway(a) {
+  const p = advancedPanel("Home vs away performance", "Points per match by venue, normalizing different numbers of played fixtures. Top 10 teams by recorded points; all teams in the table.");
+  if (!a.teamRates.length) return advancedEmpty(p,"No valid completed team results.");
+  p.append(advancedLegend([["Home","#12664e"],["Away","#7654ac"]]));
+  const rows = element("div", { className: "advanced-pair-list" });
+  for (const team of a.teamRates.slice(0,10)) {
+    const row = element("div",{className:"advanced-pair"});
+    row.append(element("span",{className:"advanced-team-label",text:team.name}));
+    for (const [key, played, tone] of [["home","homePlayed","home"],["away","awayPlayed","away"]]) {
+      const line = element("div",{className:"advanced-pair-line"});
+      const value = team[key];
+      const track = element("span",{className:"advanced-track",attributes:{"aria-hidden":"true"}});
+      const fill = element("span",{className:"advanced-fill "+tone});
+      fill.style.width=(value===null?0:value/3*100)+"%";track.append(fill);
+      line.append(track,element("strong",{text:value===null?"—":value.toFixed(2),attributes:{title:team[played]+" valid matches"}}));row.append(line);
+    }
+    rows.append(row);
+  }
+  p.append(rows,element("p",{className:"metadata",text:"Scale: 0–3 points per match. A dash means no valid results at that venue."}),
+    advancedTable("View home and away denominators",["Team","Home P","Home PPG","Away P","Away PPG"],a.teamRates.map(t=>[t.name,t.homePlayed,t.home===null?"—":t.home.toFixed(2),t.awayPlayed,t.away===null?"—":t.away.toFixed(2)])));
+  return p;
+}
+
+function advancedBars(title, description, entries, { tone = "home", format = n => String(n) } = {}) {
+  const p=advancedPanel(title,description);
+  if (!entries.length) return advancedEmpty(p,"No recorded observations in this scope.");
+  const max=Math.max(1,...entries.map(([,v])=>v));
+  for(const [name,value] of entries){
+    const row=element("div",{className:"advanced-bar"});
+    const track=element("span",{className:"advanced-track",attributes:{"aria-hidden":"true"}});
+    const fill=element("span",{className:"advanced-fill "+tone});fill.style.width=(value/max*100)+"%";track.append(fill);
+    row.append(element("span",{text:name}),track,element("strong",{text:format(value)}));p.append(row);
+  }
+  return p;
+}
+
+function renderAdvancedGoals(a) {
+  const p=advancedPanel("Scoreline distribution","Total full-time goals per match, grouped by count. Valid completed results only.");
+  if (!a.completed) return advancedEmpty(p,"No valid completed scorelines.");
+  const w=580,h=260,l=39,r=13,t=20,b=43,max=Math.max(1,...a.scoreCounts),slot=(w-l-r)/8;
+  const svg=advancedChart("Histogram of total goals per match",w,h);
+  for(let i=0;i<=4;i++){const value=max*i/4,y=h-b-value/max*(h-t-b);svg.append(advancedSvg("line",{x1:l,y1:y,x2:w-r,y2:y,class:"advanced-gridline"}),advancedSvg("text",{x:l-7,y:y+4,"text-anchor":"end",class:"advanced-axis"},String(Math.round(value))));}
+  a.scoreCounts.forEach((count,i)=>{const barHeight=count/max*(h-t-b),x=l+i*slot+slot*.17,width=slot*.66;svg.append(advancedSvg("rect",{x,y:h-b-barHeight,width,height:barHeight,rx:4,fill:"#12664e"}),advancedSvg("text",{x:x+width/2,y:h-b-barHeight-5,"text-anchor":"middle",class:"advanced-axis-label"},String(count)),advancedSvg("text",{x:x+width/2,y:h-b+19,"text-anchor":"middle",class:"advanced-axis"},i===7?"7+":String(i)));});
+  svg.append(advancedSvg("text",{x:(l+w-r)/2,y:h-5,"text-anchor":"middle",class:"advanced-axis-label"},"Total goals in match"));
+  const mini=element("div",{className:"advanced-mini-stats"});
+  for(const [name,value] of [["Both teams scored",a.bothScored],["3+ goals",a.threePlus],["Goalless draws",a.goalless]]) {
+    const card=element("div");card.append(element("strong",{text:(value/a.completed*100).toFixed(1)+"%"}),element("span",{text:name}),element("small",{text:value+" / "+a.completed+" matches"}));mini.append(card);
+  }
+  p.append(svg,mini,advancedTable("View histogram counts",["Total goals","Matches"],a.scoreCounts.map((v,i)=>[i===7?"7+":String(i),v])));return p;
+}
+
+function renderAdvancedMatchdays(a) {
+  const p=advancedPanel("Matchday result mix","Stacked shares of home wins, draws and away wins. The denominator is the number of valid final scores, not scheduled fixtures.");
+  if (!a.days.length) return advancedEmpty(p,"No matchday records.");
+  p.append(advancedLegend([["Home win","#12664e"],["Draw","#8a5309"],["Away win","#7654ac"]]));
+  for(const day of a.days){
+    const row=element("div",{className:"advanced-matchday-row"});
+    const track=element("div",{className:"advanced-stack"});
+    if(day.valid===0)track.append(element("span",{className:"metadata",text:"No valid results"}));
+    else for(const [key,color] of [["home","#12664e"],["draw","#8a5309"],["away","#7654ac"]]){
+      const seg=element("span",{attributes:{title:key+": "+day[key]+" / "+day.valid}});
+      seg.style.backgroundColor=color;seg.style.width=(day[key]/day.valid*100)+"%";track.append(seg);
+    }
+    row.append(element("strong",{text:"MD "+day.day}),track,element("span",{className:"metadata",text:day.valid+"/"+day.fixtures}));p.append(row);
+  }
+  p.append(advancedTable("View result counts",["Matchday","Fixtures","Valid finals","Home","Draw","Away"],a.days.map(d=>[d.day,d.fixtures,d.valid,d.home,d.draw,d.away])));return p;
+}
+
+function renderAdvancedForm(a) {
+  const p=advancedPanel("Team form by matchday","Full matchday matrix. W = win, D = draw, L = loss, — = unfinished or not played, ? = finished without valid final score. Multiple fixtures in a matchday are shown together.");
+  p.classList.add("advanced-wide");
+  if (!a.teamForm.length) return advancedEmpty(p,"No matchday-team records.");
+  const wrap=element("div",{className:"insight-table-wrap advanced-heat-wrap"});
+  const table=element("table",{className:"advanced-form"}),head=element("thead"),hr=element("tr"),body=element("tbody");
+  hr.append(element("th",{text:"Team",attributes:{scope:"col"}}),...a.days.map(d=>element("th",{text:"MD "+d.day,attributes:{scope:"col"}})));head.append(hr);
+  for(const team of a.teamForm){const tr=element("tr");tr.append(element("th",{text:team.name,attributes:{scope:"row"}}));
+    for(const values of team.results){const td=element("td");const outcome=values.length===1?values[0]:null;const tone=outcome==="W"?"win":outcome==="D"?"draw":outcome==="L"?"loss":"neutral";
+      const cell=element("span",{className:"advanced-form-cell "+tone,text:values.length?values.join(" · "):"—"});td.append(cell);tr.append(td);}
+    body.append(tr);
+  }
+  table.append(head,body);wrap.append(table);p.append(wrap);return p;
+}
+
+function renderAdvancedTiming(a) {
+  const g=a.goalTiming;
+  if(g===null)return advancedEmpty(advancedPanel("Recorded goal timing","Observed goal-event minutes, independent of full-time score totals."),"Goal-event timing is available in the validated public Pages snapshot.");
+  const p=advancedBars("Recorded goal timing","Goal events in valid completed fixtures, grouped by reported minute. 91+ means a source minute above 90; added time and extra time are not inferred.",["0–15","16–30","31–45","46–60","61–75","76–90","91+"].map((name,i)=>[name,g.buckets[i]]),{tone:"away"});
+  p.append(element("p",{className:"metadata",text:g.total+" recorded goal events · "+g.unknown+" unknown/invalid minutes · details available for "+g.detailsFound+" / "+g.matches+" valid matches. Missing event records cannot be inferred from the final score."}));
+  return p;
+}
+
+function renderAdvancedChanges(a) {
+  const p=advancedPanel("Observed change activity","Field-level change records grouped by observation date (UTC), not by fixture kickoff or confirmed change time.");
+  if(a.changeCount===null)return advancedEmpty(p,"Change data unavailable; other analytical views are unaffected.");
+  if(!a.changeDates.length)return advancedEmpty(p,a.changeCount===0?"No observed changes in this scope.":"No changes have a valid observation timestamp.");
+  const dates=a.changeDates.slice(-12),max=Math.max(1,...dates.map(([,v])=>v));
+  for(const [date,count] of dates){const row=element("div",{className:"advanced-bar"}),track=element("span",{className:"advanced-track",attributes:{"aria-hidden":"true"}}),fill=element("span",{className:"advanced-fill away"});fill.style.width=count/max*100+"%";track.append(fill);row.append(element("span",{text:date}),track,element("strong",{text:String(count)}));p.append(row);}
+  p.append(element("p",{className:"metadata",text:a.changeCount+" field-level changes across "+a.changeDates.length+" observed dates; latest "+dates.length+" shown. "+a.unknownChangeDate+" unknown timestamps. Days without records do not prove the source did not change."}),advancedTable("View all observed dates",["UTC date","Field changes"],a.changeDates),advancedTable("View recorded field groups",["Field group","Field changes"],a.changeFields));
+  return p;
+}
+
+function renderAdvancedInsights(a) {
+  const container=ui.insightAdvanced;
+  container.replaceChildren(renderAdvancedScatter(a),renderAdvancedHomeAway(a),renderAdvancedGoals(a),renderAdvancedMatchdays(a),renderAdvancedTiming(a),renderAdvancedChanges(a),renderAdvancedForm(a));
+}
+
+async function advancedCompletePages(path, parameters, idField) {
+  const limit=200, first=await request(apiPath(path,{...parameters,limit,offset:0}));
+  if(!Array.isArray(first.items)||!Number.isInteger(first.total)||first.total<0||first.total>20000)throw new Error("Unsupported analytics page count.");
+  const records=[...first.items];
+  for(let offset=limit;offset<first.total;offset+=limit){
+    const page=await request(apiPath(path,{...parameters,limit,offset}));
+    if(page.total!==first.total||!Array.isArray(page.items))throw new Error("Analytics pages changed during read.");
+    records.push(...page.items);
+  }
+  if(records.length!==first.total||new Set(records.map(row=>row[idField])).size!==records.length)throw new Error("Analytics page records do not reconcile.");
+  return records;
+}
+
+async function loadAdvancedInsights(parameters, requestId) {
+  try {
+    let matches, changes, details=null;
+    if(pagesDataUrl){
+      const snapshot=publishedData??await fetchPublishedData();
+      if(parameters.competition_season_id!==null&&snapshot.competitions[0].competition_season_id!==parameters.competition_season_id)throw new Error("Publication scope mismatch.");
+      matches=snapshot.scope.matches;changes=snapshot.scope.changes;details=snapshot.matchDetails;
+      if(changes.length!==snapshot.scope.summary.detected_changes)throw new Error("Change counts do not reconcile.");
+    }else{
+      const [fixtureResult,changeResult]=await Promise.allSettled([
+        advancedCompletePages("/api/matches",parameters,"match_id"),
+        advancedCompletePages("/api/match-changes",parameters,"match_change_id"),
+      ]);
+      if(fixtureResult.status!=="fulfilled")throw fixtureResult.reason;
+      matches=fixtureResult.value;
+      changes=changeResult.status==="fulfilled"?changeResult.value:null;
+    }
+    if(requestId!==state.insightsRequestId)return;
+    const analysis=buildAdvancedInsights(matches,state.insightTeams,changes,details,state.insightSummary);
+    renderAdvancedInsights(analysis);
+  } catch(error) {
+    if(requestId!==state.insightsRequestId)return;
+    renderListState(ui.insightAdvanced,"Advanced insights unavailable","Source records could not be reconciled for the current view. Refresh the dashboard and try again.","error");
+  }
+}
+
 async function loadInsights() {
   const requestId = ++state.insightsRequestId;
   setStatus(ui.insightsStatus, "Loading analytical summaries...", "loading");
+  ui.insightAdvanced.replaceChildren(element("p", { className: "metadata", text: "Loading advanced analytical views…" }));
   const parameters = { competition_season_id: selectedCompetitionId() };
   const results = await Promise.allSettled([
     request(apiPath("/api/insights/summary", parameters)),
@@ -1282,9 +1633,11 @@ async function loadInsights() {
         : "Some Insights data could not be loaded. Refresh the dashboard and try again.";
     setStatus(ui.insightsStatus, message, "error");
     showAppAlert(message);
+    renderListState(ui.insightAdvanced, "Advanced insights unavailable", "Required analytical summaries are unavailable.", "error");
     return;
   }
   setStatus(ui.insightsStatus, "Insights updated from validated completed results.", "ok");
+  await loadAdvancedInsights(parameters, requestId);
 }
 
 function fixtureKickoffText(match) {

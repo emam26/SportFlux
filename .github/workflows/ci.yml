@@ -9,8 +9,8 @@ permissions:
 
 jobs:
   quality:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - name: Check out source
         uses: actions/checkout@v6
@@ -31,6 +31,19 @@ jobs:
 
       - name: Run offline tests
         run: python -m pytest -q -m "not sqlserver and not neon and not postgres_archive"
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Check advanced insight calculations
+        run: |
+          node --check src/sports_tracker/web/app.js
+          node --test tests/advanced_insights.test.cjs
+      - name: Smoke test Insights desktop and mobile components
+        run: |
+          npm install --no-save --no-package-lock --prefix "$RUNNER_TEMP/sports-browser" playwright@1.56.1
+          "$RUNNER_TEMP/sports-browser/node_modules/.bin/playwright" install --with-deps chromium
+          PLAYWRIGHT_MODULE="$RUNNER_TEMP/sports-browser/node_modules/playwright/index.mjs" node --test tests/advanced_insights.browser.cjs
 
   postgres-archive:
     runs-on: ubuntu-latest

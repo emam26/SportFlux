@@ -26,7 +26,7 @@ Sports Fixtures & Change Tracker collects football fixture data from OpenLigaDB,
 | --- | --- |
 | **Overview** | Competition context, fixture totals, completed and upcoming matches, stored goal-event counts, recorded changes, and upcoming fixtures. |
 | **Match Explorer** | Search and filter fixtures by team, matchday, or status, with client-side filtering and predictable chronological ordering on Pages. |
-| **Insights** | Read-only team, matchday, score, result, and goal-event summaries derived from stored records. |
+| **Insights** | Team and matchday summaries, attack/defence scatter, venue-normalized points, scoreline histogram, result mix, team form heatmap, recorded goal timing, and historical change activity. |
 | **Change Intelligence** | Fixture and result history, field-level before/after values, and source provenance where available. |
 
 
@@ -56,6 +56,7 @@ Result rows and goal-event rows are database records, not necessarily the number
 - **Transactional database writes:** fixtures, scores, events, change history, checkpoints, and import-run evidence are handled together.
 - **Idempotent replay:** an unchanged source snapshot can be reprocessed without fabricating new changes.
 - **Field-level change tracking:** historical observations are distinguishable from the current fixture state.
+- **Advanced visual analytics:** valid final scores underpin rate comparisons and form; recorded event timing and observed change activity are kept separate. Empty cohorts and small samples are explicit. The public site uses the same validated JSON, with no new server or provider calls.
 - **Static public access:** the browser reads a same-origin JSON export. GitHub Actions holds the Neon synchronization credential and publishes an artifact from a fixed file allowlist.
 - **Shared frontend:** HTML, CSS, and JavaScript use FastAPI locally and validated JSON on Pages.
 
@@ -92,7 +93,7 @@ See [source notes](docs/SOURCE_NOTES.md), [architecture](docs/ARCHITECTURE.md), 
 | Backend | FastAPI, Uvicorn |
 | Frontend | HTML, CSS, vanilla JavaScript |
 | Public hosting | GitHub Pages with GitHub Actions deployment artifacts |
-| Quality checks | pytest, Ruff, SQL parity and snapshot checks |
+| Quality checks | pytest, Ruff, SQL parity, snapshot checks, Node.js analytics tests, Chromium component checks |
 | Football data provider | OpenLigaDB |
 
 ## Run locally
