@@ -139,4 +139,4 @@ archive strategy if needed.
 
 An error blocks new publication and keeps the last successful Pages artifact.
 Earlier valid matchdays may already be committed. Inspect the failed job, fix
-the cause, and dispatch a new pass. Unset ENABLE_SYNC to pause automation.
+the cause, and dispatch a new pass. Set `PAUSE_SYNC=true` to pause scheduled automation.

@@ -1,15 +1,17 @@
 # Current Project State
 
-Updated 2026-11-27.
+Updated 2026-11-29.
 
-## Neon-only Pages handoff (proposed production migration)
+## Neon-only Pages production and daily scheduling
 
-The Pages workflow now selects the PostgreSQL exact-byte snapshot archive. No S3
-account or credentials are required. Apply migration 003 on an isolated branch,
-audit and migrate all historical local captures, then repeat on production with
-scheduled synchronization disabled. See DEPLOYMENT_PAGES.md. Production checks
-and activation remain pending; the earlier Pages section records the superseded
-S3-based design and its historical verification only.
+The PostgreSQL exact-byte snapshot archive is selected by the Pages workflow.
+The manual production synchronization, reconciliation, artifact upload and deployment
+succeeded on 2026-11-27 (run 46043449479). The November 28 and 29 scheduled runs
+were skipped by the former ENABLE_SYNC opt-in condition. Daily synchronization
+is now enabled by default, with an explicit PAUSE_SYNC=true switch for scheduled
+runs. Manual runs still require activate=true. First successful scheduled run and
+full historical archive audit remain separate verification steps. See DEPLOYMENT_PAGES.md.
+The earlier Pages section below describes the superseded S3-based design.
 
 ## Previous GitHub Pages migration (S3-based)
 

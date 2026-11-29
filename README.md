@@ -171,8 +171,8 @@ SQL Server and Neon integration tests require isolated targets and explicit opt-
 | Local SQL Server data pipeline | Implemented and owner-verified |
 | Historical SQL Server → Neon migration | Verified (12/12 checked tables matched) |
 | Render-hosted public dashboard | **Deployed**; database API connectivity verified |
-| GitHub Pages and automated cloud sync | Implemented. Production setup and an observed scheduled run are pending. |
-| Durable cloud storage for raw source snapshots | PostgreSQL BYTEA archive; production migration and audit require verification. |
+| GitHub Pages and automated cloud sync | Manual production synchronization and deployment verified November 27, 2026. Daily scheduling enabled by default; first successful scheduled run pending verification. |
+| Durable cloud storage for raw source snapshots | PostgreSQL BYTEA archive; exercised by the successful production synchronization. Full historical archive audit remains a separate verification. |
 | Knockout-stage tracking and other competitions | Outside the published scope |
 
-The workflow is scheduled once daily at **8:17 AM Bangladesh time (02:17 UTC)**. GitHub may delay the start. **Daily polling can miss intermediate source changes**, including updates that are reversed between polls. The dashboard records observed changes and OpenLigaDB can update records late or leave fields incomplete. [Deployment and verification instructions](docs/DEPLOYMENT_PAGES.md)
+The workflow is scheduled once daily at **8:17 AM Bangladesh time (02:17 UTC)** and runs automatically by default. Set the repository Actions variable `PAUSE_SYNC=true` to pause scheduled runs. GitHub may delay the start. **Daily polling can miss intermediate source changes**, including updates that are reversed between polls. The dashboard records observed changes and OpenLigaDB can update records late or leave fields incomplete. [Deployment and verification instructions](docs/DEPLOYMENT_PAGES.md)

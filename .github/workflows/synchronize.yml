@@ -24,7 +24,7 @@ jobs:
     if: >-
       github.ref_name == github.event.repository.default_branch &&
       ((github.event_name == 'workflow_dispatch' && inputs.activate == true) ||
-      (github.event_name == 'schedule' && vars.ENABLE_SYNC == 'true'))
+      (github.event_name == 'schedule' && vars.PAUSE_SYNC != 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
 

@@ -20,6 +20,9 @@ def test_scheduled_workflow_is_concurrent_safe_and_postgresql_archive_fail_close
     assert 'cron: "17 2 * * *"' in text
     assert "cancel-in-progress: false" in text
     assert "workflow_dispatch" in text
+    assert "github.event_name == 'workflow_dispatch' && inputs.activate == true" in text
+    assert "github.event_name == 'schedule' && vars.PAUSE_SYNC != 'true'" in text
+    assert "vars.ENABLE_SYNC" not in text
     assert "RAW_SNAPSHOT_STORAGE: postgresql" in text
     assert "OBJECT_STORAGE_" not in text
     assert "pip install ." in text
