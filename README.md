@@ -8,7 +8,7 @@
 [![Source](https://img.shields.io/badge/Football%20data-OpenLigaDB-334155)](https://www.openligadb.de/)
 ![What I learned](https://img.shields.io/badge/What_I_learned-data_pipelines_%26_change_tracking-198754?style=flat-square)
 
-### [**Open the live dashboard**](https://emam26.github.io/sports-fixtures-change-tracker/)
+### [**Open the live dashboard**](https://emam26.github.io/SportFlux/)
 
 > **Coverage:** UEFA Champions League **2026/2027 league phase** (matchdays 1–8). This project tracks stored source observations and changes
 
@@ -101,8 +101,8 @@ See [source notes](docs/SOURCE_NOTES.md), [architecture](docs/ARCHITECTURE.md), 
 This section covers the **local SQL Server workflow**; it assumes SQL Server, the required ODBC driver, and database configuration are available.
 
 ```bash
-git clone https://github.com/emam26/sports-fixtures-change-tracker.git
-cd sports-fixtures-change-tracker
+git clone https://github.com/emam26/SportFlux.git
+cd SportFlux
 
 python3 -m venv .venv
 source .venv/bin/activate
